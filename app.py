@@ -1,12 +1,9 @@
 import os
-import io
-import time
-import yaml
-import base64
+import sys
 import pandas as pd
 import streamlit as st
 from datetime import datetime
-from agent import DocumentAgent
+from docctrl.agent import DocumentAgent
 
 st.set_page_config(page_title="Document Controller Agent", layout="wide")
 
@@ -20,7 +17,7 @@ def file_download_bytes(path, label):
     st.download_button(label=label, data=data, file_name=os.path.basename(path))
 
 st.title("📂 Document Controller Agent")
-st.caption("Auto-organize files into a compliant archive, index with SQLite FTS5, and retrieve instantly.")
+st.caption("Organize → Index → Retrieve. With IMAP ingestion, one-click refile, and auditor export.")
 
 with st.sidebar:
     st.header("Settings")
@@ -55,7 +52,7 @@ with tab_ingest:
             except Exception as e:
                 st.error(f"Failed: {uf.name} -> {e}")
                 fail += 1
-        st.success(f"Ingestion complete. OK={ok}, Failed={fail}. Check the /archive and /index folders.")
+        st.success(f"Ingestion complete. OK={ok}, Failed={fail}.")
 
 with tab_search:
     st.subheader("Search Index")
@@ -106,6 +103,7 @@ with tab_index:
 with tab_logs:
     st.subheader("Operations Log")
     try:
+        import pandas as pd
         df = pd.read_csv("index/ops_log.csv")
         st.dataframe(df.tail(500), use_container_width=True, hide_index=True)
     except Exception:
@@ -114,15 +112,15 @@ with tab_logs:
 with tab_imap:
     st.subheader("Pull from IMAP (Inbox / Invoices / Contracts…)")
     c1, c2, c3 = st.columns([2,1,1])
-    host = c1.text_input("IMAP Host", value=agent.imap_cfg.get("host","imap.yourmail.com"))
-    port = c2.number_input("Port", min_value=1, value=int(agent.imap_cfg.get("port",993)))
-    use_ssl = c3.checkbox("Use SSL", value=bool(agent.imap_cfg.get("ssl",True)))
-    user = st.text_input("Username", value=agent.imap_cfg.get("username",""))
-    pw = st.text_input("Password", type="password", value="")
-    mboxes = st.text_input("Mailboxes (comma separated)", value="INBOX, Invoices, Contracts")
+    host = c1.text_input("IMAP Host", value=st.secrets.get("imap", {}).get("host", "imap.yourmail.com"))
+    port = c2.number_input("Port", min_value=1, value=int(st.secrets.get("imap", {}).get("port", 993)))
+    use_ssl = c3.checkbox("Use SSL", value=bool(st.secrets.get("imap", {}).get("ssl", True)))
+    user = st.text_input("Username", value=st.secrets.get("imap", {}).get("username",""))
+    pw = st.text_input("Password", type="password", value=st.secrets.get("imap", {}).get("password",""))
+    mboxes = st.text_input("Mailboxes (comma separated)", value=st.secrets.get("imap", {}).get("mailboxes","INBOX, Invoices, Contracts"))
     since = st.text_input("Since (YYYY-MM-DD, optional)", value="")
     limit = st.slider("Max messages per mailbox", 10, 500, 200)
-    st.caption("Folder rules (from config.yaml → imap.folder_rules) will set default project/doctype per mailbox.")
+    st.caption("Folder rules (config.yaml → imap.folder_rules) set default project/doctype per mailbox.")
     if st.button("Ingest from IMAP", type="primary"):
         try:
             mailbox_list = [m.strip() for m in mboxes.split(",") if m.strip()]
